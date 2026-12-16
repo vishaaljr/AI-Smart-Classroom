@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Portal — AI Smart Classroom</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>AI Smart Classroom</h1>
+      <span class="role-pill">Student</span>
+    </div>
+    <div class="topbar-right">
+      <span id="student-name" class="muted">Loading...</span>
+      <button class="btn-secondary btn-sm" onclick="switchStudentTab('notifications')">
+        Reminders <span id="notif-badge" class="notif-badge hidden">0</span>
+      </button>
+      <button class="btn-danger btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main class="portal-shell">
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="overview" onclick="switchStudentTab('overview')">Dashboard</button>
+      <button class="nav-tab" data-tab="classes" onclick="switchStudentTab('classes')">Classes &amp; Enrollment</button>
+      <button class="nav-tab" data-tab="lectures" onclick="switchStudentTab('lectures')">Lecture Summaries</button>
+      <button class="nav-tab" data-tab="assignments" onclick="switchStudentTab('assignments')">Assignments</button>
+      <button class="nav-tab" data-tab="quizzes" onclick="switchStudentTab('quizzes')">Quizzes</button>
+      <button class="nav-tab" data-tab="attendance" onclick="switchStudentTab('attendance')">Attendance</button>
+      <button class="nav-tab" data-tab="notifications" onclick="switchStudentTab('notifications')">Notifications</button>
+    </div>
+
+    <div id="global-toast" class="message hidden"></div>
+
+    <!-- OVERVIEW -->
+    <section id="tab-overview" class="tab-panel">
+      <div class="grid-4" id="student-stats-grid"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Upcoming &amp; Overdue Assignments</h3>
+          <div id="overview-assignments" class="list-stack"></div>
+        </div>
+        <div class="card">
+          <h3>Recent Lecture Summaries</h3>
+          <div id="overview-lectures" class="list-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLASSES -->
+    <section id="tab-classes" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>My Enrolled Classes</h3>
+          <div id="enrolled-classes-list" class="list-stack"></div>
+        </div>
+        <div class="card">
+          <h3>Browse Available Classes</h3>
+          <div id="available-classes-list" class="list-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LECTURES -->
+    <section id="tab-lectures" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Class Lectures</h3>
+          <div id="student-lectures-list" class="list-stack"></div>
+        </div>
+        <div class="card">
+          <h3>Lecture Summary &amp; Transcript</h3>
+          <div id="student-lecture-detail" class="empty-state">Select a lecture to view its AI summary and transcript.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ASSIGNMENTS -->
+    <section id="tab-assignments" class="tab-panel hidden">
+      <div class="card">
+        <div class="section-header">
+          <h3>My Assignments</h3>
+          <button class="btn-secondary btn-sm" onclick="loadStudentAssignments()">Refresh</button>
+        </div>
+        <div id="student-assignments-list" class="list-stack"></div>
+      </div>
+    </section>
+
+    <!-- QUIZZES -->
+    <section id="tab-quizzes" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Published Quizzes</h3>
+          <div id="student-quizzes-list" class="list-stack"></div>
+        </div>
+        <div class="card">
+          <h3 id="quiz-runner-title">Quiz Attempt / Review</h3>
+          <div id="quiz-runner-panel" class="empty-state">Select a quiz on the left to attempt or review it.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ATTENDANCE -->
+    <section id="tab-attendance" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Attendance Summary</h3>
+          <div id="student-att-summary"></div>
+        </div>
+        <div class="card">
+          <h3>Attendance History</h3>
+          <div id="student-att-history"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTIFICATIONS -->
+    <section id="tab-notifications" class="tab-panel hidden">
+      <div class="card">
+        <div class="section-header">
+          <h3>Deadline Reminders &amp; Alerts</h3>
+          <button class="btn-secondary btn-sm" onclick="markAllNotifsRead('student-notifs', 'notif-badge')">Mark All Read</button>
+        </div>
+        <div id="student-notifs"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="student.js"></script>
+</body>
+</html>

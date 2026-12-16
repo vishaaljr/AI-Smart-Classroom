@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Portal — AI Smart Classroom</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>AI Smart Classroom</h1>
+      <span class="role-pill">Teacher</span>
+    </div>
+    <div class="topbar-right">
+      <span id="teacher-name" class="muted">Loading...</span>
+      <button class="btn-secondary btn-sm" onclick="switchTeacherTab('notifications')">
+        Notifications <span id="notif-badge" class="notif-badge hidden">0</span>
+      </button>
+      <button class="btn-danger btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main class="portal-shell">
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="classes" onclick="switchTeacherTab('classes')">Classes &amp; Roster</button>
+      <button class="nav-tab" data-tab="lectures" onclick="switchTeacherTab('lectures')">Record &amp; AI Lectures</button>
+      <button class="nav-tab" data-tab="assignments" onclick="switchTeacherTab('assignments')">Assignments &amp; Submissions</button>
+      <button class="nav-tab" data-tab="quizzes" onclick="switchTeacherTab('quizzes')">AI Quiz Generator</button>
+      <button class="nav-tab" data-tab="attendance" onclick="switchTeacherTab('attendance')">Attendance</button>
+      <button class="nav-tab" data-tab="notifications" onclick="switchTeacherTab('notifications')">Notifications</button>
+    </div>
+
+    <div id="global-toast" class="message hidden"></div>
+
+    <!-- CLASSES TAB -->
+    <section id="tab-classes" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Create New Class</h3>
+          <form onsubmit="createClass(event)">
+            <div class="form-group">
+              <label>Class Name</label>
+              <input type="text" id="cls-name" required placeholder="e.g., Database Management Systems" />
+            </div>
+            <div class="form-group">
+              <label>Section</label>
+              <input type="text" id="cls-section" required placeholder="e.g., A" />
+            </div>
+            <div class="form-group">
+              <label>Academic Year</label>
+              <input type="text" id="cls-year" required value="2026-2027" />
+            </div>
+            <button type="submit" class="btn-full">Create Class</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="section-header">
+            <h3>My Assigned Classes</h3>
+            <button class="btn-secondary btn-sm" onclick="loadClasses()">Refresh</button>
+          </div>
+          <div id="classes-list" class="list-stack"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem;">
+        <div class="section-header">
+          <h3 id="roster-title">Enrolled Students Roster</h3>
+        </div>
+        <div id="roster-container" class="empty-state">Select a class above to view enrolled students.</div>
+      </div>
+    </section>
+
+    <!-- LECTURES TAB -->
+    <section id="tab-lectures" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Record or Upload Lecture Audio</h3>
+          <div class="form-group">
+            <label>Select Class</label>
+            <select id="lec-class-id"></select>
+          </div>
+          <div class="form-group">
+            <label>Lecture Title</label>
+            <input type="text" id="lec-title" placeholder="e.g., Normalization & 3NF" />
+          </div>
+          <div class="form-group">
+            <label>Lecture Date</label>
+            <input type="date" id="lec-date" />
+          </div>
+
+          <div class="recorder-box">
+            <div class="rec-controls">
+              <button type="button" id="btn-start-rec" onclick="startRecording()">Start Recording</button>
+              <button type="button" id="btn-stop-rec" class="btn-danger hidden" onclick="stopRecording()">Stop &amp; Process Lecture</button>
+              <span id="rec-timer" class="muted">Ready</span>
+            </div>
+            <audio id="rec-preview" controls class="hidden" style="width:100%;"></audio>
+          </div>
+
+          <div class="form-group">
+            <label>Or Upload Pre-recorded Audio File (.wav, .mp3, .webm, .m4a)</label>
+            <input type="file" id="lec-file-input" accept="audio/*" />
+          </div>
+          <button type="button" id="btn-upload-lec" class="btn-secondary btn-full" onclick="processSelectedAudioFile()">Upload &amp; Run AI Pipeline</button>
+          <div id="lec-processing-status" class="message hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h3>Latest AI Lecture Output</h3>
+          </div>
+          <div id="latest-lecture-output" class="empty-state">
+            Record or upload a lecture to view Whisper transcription, Groq summary, and extracted assignment.
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem;">
+        <div class="section-header">
+          <h3>Recorded Lectures</h3>
+          <button class="btn-secondary btn-sm" onclick="loadLectures()">Refresh</button>
+        </div>
+        <div id="lectures-list" class="list-stack"></div>
+      </div>
+    </section>
+
+    <!-- ASSIGNMENTS TAB -->
+    <section id="tab-assignments" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Create Assignment Manually</h3>
+          <form onsubmit="createAssignment(event)">
+            <div class="form-group">
+              <label>Class</label>
+              <select id="asgn-class-id" required></select>
+            </div>
+            <div class="form-group">
+              <label>Title</label>
+              <input type="text" id="asgn-title" required placeholder="e.g., ER Diagram Assignment" />
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <textarea id="asgn-desc" placeholder="Describe the task and requirements..."></textarea>
+            </div>
+            <div class="form-group">
+              <label>Due Date &amp; Time</label>
+              <input type="datetime-local" id="asgn-due" required />
+            </div>
+            <button type="submit" class="btn-full">Publish Assignment</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h3>Assignments (Manual &amp; AI-Extracted)</h3>
+            <button class="btn-secondary btn-sm" onclick="loadAssignments()">Refresh</button>
+          </div>
+          <div id="assignments-list" class="list-stack"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem;">
+        <div class="section-header">
+          <h3 id="submissions-title">Student Submissions &amp; Pending Tracker</h3>
+        </div>
+        <div id="submissions-panel" class="empty-state">Select "View Submissions" on any assignment above.</div>
+      </div>
+    </section>
+
+    <!-- QUIZZES TAB -->
+    <section id="tab-quizzes" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Generate AI Quiz from Lecture</h3>
+          <div class="form-group">
+            <label>Select Lecture</label>
+            <select id="quiz-lecture-id"></select>
+          </div>
+          <div class="form-group">
+            <label>Quiz Title (optional)</label>
+            <input type="text" id="quiz-title-input" placeholder="Auto-filled from lecture if blank" />
+          </div>
+          <button type="button" id="btn-gen-quiz" class="btn-full" onclick="generateQuizDraft()">Generate Quiz with AI</button>
+          <div id="quiz-draft-editor" class="hidden" style="margin-top:1rem;">
+            <hr style="border-color:#334155;" />
+            <h4>Review &amp; Edit Questions Before Publishing</h4>
+            <div id="quiz-draft-questions"></div>
+            <button type="button" class="btn-success btn-full" onclick="publishDraftQuiz()">Publish Quiz to Class</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h3>Published Quizzes</h3>
+            <button class="btn-secondary btn-sm" onclick="loadQuizzes()">Refresh</button>
+          </div>
+          <div id="quizzes-list" class="list-stack"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1rem;">
+        <h3 id="quiz-attempts-title">Student Quiz Attempts</h3>
+        <div id="quiz-attempts-panel" class="empty-state">Select "View Attempts" on any published quiz above.</div>
+      </div>
+    </section>
+
+    <!-- ATTENDANCE TAB -->
+    <section id="tab-attendance" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Mark Class Attendance</h3>
+          <div class="form-group">
+            <label>Select Class</label>
+            <select id="att-class-id" onchange="loadAttendanceRoster()"></select>
+          </div>
+          <div class="form-group">
+            <label>Date</label>
+            <input type="date" id="att-date" />
+          </div>
+          <div id="att-roster-list" class="list-stack"></div>
+          <button type="button" class="btn-success btn-full" style="margin-top:0.75rem;" onclick="submitAttendance()">Save Attendance</button>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h3>Class Attendance Statistics</h3>
+            <button class="btn-secondary btn-sm" onclick="loadAttendanceReport()">Refresh</button>
+          </div>
+          <div id="att-report-panel" class="empty-state">Select a class to view attendance stats.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOTIFICATIONS TAB -->
+    <section id="tab-notifications" class="tab-panel hidden">
+      <div class="card">
+        <div class="section-header">
+          <h3>Notifications &amp; Automated Checks</h3>
+          <div style="display:flex; gap:0.5rem;">
+            <button class="btn-sm" onclick="runOverdueChecks()">Run Deadline &amp; Overdue Check Now</button>
+            <button class="btn-secondary btn-sm" onclick="markAllNotifsRead('teacher-notifs', 'notif-badge')">Mark All Read</button>
+          </div>
+        </div>
+        <div id="teacher-notifs"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="teacher.js"></script>
+</body>
+</html>

@@ -1,4 +1,17 @@
-const API_BASE = "http://127.0.0.1:8000";
+// Check if user already has a valid session on index.html
+(async function checkExistingSession() {
+  const token = getToken();
+  if (!token) return;
+  try {
+    const me = await apiFetch("/auth/api/me");
+    const role = me?.user?.role;
+    if (role) {
+      window.location.href = `${role}-dashboard.html`;
+    }
+  } catch {
+    clearSession();
+  }
+})();
 
 function switchTab(tab) {
   document.getElementById("status-msg").classList.add("hidden");
@@ -32,6 +45,8 @@ function showMessage(text, isError = false) {
 
 async function handleRegister(e) {
   e.preventDefault();
+  const btn = document.getElementById("register-btn");
+  btn.disabled = true;
   const role = document.getElementById("reg-role").value;
 
   const payload = {
@@ -42,6 +57,8 @@ async function handleRegister(e) {
     role: role,
     roll_number: document.getElementById("reg-roll").value || null,
     occupation: document.getElementById("reg-occupation").value || null,
+    student_roll_number: document.getElementById("reg-child-roll").value || null,
+    relationship: document.getElementById("reg-relationship").value || "Parent",
     employee_id: document.getElementById("reg-emp-id").value || null,
     department: document.getElementById("reg-dept").value || null,
   };
@@ -57,14 +74,18 @@ async function handleRegister(e) {
     if (!res.ok) throw new Error(data.detail || "Registration failed");
 
     showMessage(`Registered as ${role}! Switching to login...`);
-    setTimeout(() => switchTab("login"), 1500);
+    setTimeout(() => switchTab("login"), 1200);
   } catch (err) {
     showMessage(err.message, true);
+  } finally {
+    btn.disabled = false;
   }
 }
 
 async function handleLogin(e) {
   e.preventDefault();
+  const btn = document.getElementById("login-btn");
+  btn.disabled = true;
 
   const payload = {
     email: document.getElementById("login-email").value,
@@ -81,16 +102,16 @@ async function handleLogin(e) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Login failed");
 
-    // Store token & role info in localStorage
     localStorage.setItem("access_token", data.access_token);
     localStorage.setItem("user_role", data.user.role);
+    localStorage.setItem("user", JSON.stringify(data.user));
     localStorage.setItem("profile", JSON.stringify(data.profile));
 
-    showMessage(`Welcome ${data.user.full_name} (${data.user.role})!`);
-
-    // Redirect based on role (uncomment when dashboard pages exist)
-    // window.location.href = `/${data.user.role}-dashboard.html`;
+    showMessage(`Welcome ${data.user.full_name} (${data.user.role})! Redirecting...`);
+    window.location.href = `${data.user.role}-dashboard.html`;
   } catch (err) {
     showMessage(err.message, true);
+  } finally {
+    btn.disabled = false;
   }
 }

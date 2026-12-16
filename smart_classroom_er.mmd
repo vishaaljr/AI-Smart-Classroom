@@ -1,0 +1,119 @@
+erDiagram
+  AUTH_USERS ||--|| USERS : "user_id"
+  USERS ||--o| STUDENTS : "user_id"
+  USERS ||--o| TEACHERS : "user_id"
+  USERS ||--o| PARENTS : "user_id"
+  USERS ||--o{ NOTIFICATIONS : receives
+  TEACHERS |o--o{ CLASSES : "teacher_id"
+  CLASSES ||--o{ ENROLLMENTS : has
+  STUDENTS ||--o{ ENROLLMENTS : joins
+  CLASSES ||--o{ LECTURES : has
+  TEACHERS ||--o{ LECTURES : records
+  LECTURES ||--o| LECTURE_SUMMARIES : "summarised by"
+  CLASSES ||--o{ ASSIGNMENTS : has
+  TEACHERS ||--o{ ASSIGNMENTS : creates
+  LECTURES |o--o{ ASSIGNMENTS : "extracted from"
+  ASSIGNMENTS ||--o{ SUBMISSIONS : receives
+  STUDENTS ||--o{ SUBMISSIONS : makes
+  CLASSES ||--o{ ATTENDANCE : tracks
+  STUDENTS ||--o{ ATTENDANCE : marked
+  LECTURES ||--o{ QUIZZES : "generates"
+  TEACHERS ||--o{ QUIZZES : creates
+  QUIZZES ||--o{ QUIZ_ATTEMPTS : receives
+  STUDENTS ||--o{ QUIZ_ATTEMPTS : takes
+  STUDENTS ||--o{ STUDENT_PARENTS : has
+  PARENTS ||--o{ STUDENT_PARENTS : has
+  PARENTS ||--o{ IVR_CALLS : receives
+  STUDENTS ||--o{ IVR_CALLS : about
+  ASSIGNMENTS |o--o{ IVR_CALLS : about
+
+  USERS { uuid user_id PK "FK auth.users" 
+    varchar full_name
+    varchar email UK
+    varchar phone
+    varchar role
+    timestamptz created_at }
+  STUDENTS { uuid student_id PK
+    uuid user_id FK,UK
+    varchar roll_number UK
+    timestamptz created_at }
+  TEACHERS { uuid teacher_id PK
+    uuid user_id FK,UK
+    varchar employee_id UK
+    varchar department
+    timestamptz created_at }
+  PARENTS { uuid parent_id PK
+    uuid user_id FK,UK
+    varchar occupation
+    timestamptz created_at }
+  CLASSES { uuid class_id PK
+    varchar class_name
+    varchar section
+    varchar academic_year
+    uuid teacher_id FK
+    timestamptz created_at }
+  ENROLLMENTS { uuid enrollment_id PK
+    uuid student_id FK
+    uuid class_id FK
+    timestamptz enrolled_at }
+  LECTURES { uuid lecture_id PK
+    uuid class_id FK
+    uuid teacher_id FK
+    varchar lecture_title
+    text audio_url
+    text transcript
+    date lecture_date
+    timestamptz created_at }
+  LECTURE_SUMMARIES { uuid summary_id PK
+    uuid lecture_id FK,UK
+    text summary
+    timestamptz created_at }
+  ASSIGNMENTS { uuid assignment_id PK
+    uuid class_id FK
+    uuid teacher_id FK
+    uuid lecture_id FK
+    varchar title
+    text description
+    timestamptz due_date
+    timestamptz created_at }
+  SUBMISSIONS { uuid submission_id PK
+    uuid assignment_id FK
+    uuid student_id FK
+    text submission_url
+    timestamptz submitted_at
+    varchar status }
+  ATTENDANCE { uuid attendance_id PK
+    uuid student_id FK
+    uuid class_id FK
+    date attendance_date
+    varchar status
+    timestamptz created_at }
+  QUIZZES { uuid quiz_id PK
+    uuid lecture_id FK
+    uuid teacher_id FK
+    varchar title
+    jsonb questions
+    timestamptz created_at }
+  QUIZ_ATTEMPTS { uuid attempt_id PK
+    uuid quiz_id FK
+    uuid student_id FK
+    jsonb answers
+    numeric score
+    timestamptz attempted_at }
+  NOTIFICATIONS { uuid notification_id PK
+    uuid user_id FK
+    varchar title
+    text message
+    varchar notification_type
+    boolean is_read
+    timestamptz created_at }
+  IVR_CALLS { uuid call_id PK
+    uuid parent_id FK
+    uuid student_id FK
+    uuid assignment_id FK
+    varchar phone_number
+    varchar call_status
+    timestamptz call_time }
+  STUDENT_PARENTS { uuid student_id PK,FK
+    uuid parent_id PK,FK
+    varchar relationship }

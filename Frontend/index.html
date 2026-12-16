@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Role-Based Login & Register</title>
+  <title>AI Smart Classroom — Sign In</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="auth-page">
 
-  <div class="card">
+  <div class="card auth-card">
+    <h2 style="margin:0 0 0.25rem 0; color:#38bdf8; text-align:center;">AI Smart Classroom</h2>
+    <p class="muted" style="text-align:center; margin:0 0 1.25rem 0;">Unified Teacher, Student &amp; Parent Portal</p>
+
     <div class="tabs">
       <div id="tab-login" class="tab active" onclick="switchTab('login')">Login</div>
       <div id="tab-register" class="tab" onclick="switchTab('register')">Register</div>
@@ -24,7 +27,7 @@
         <label>Password</label>
         <input type="password" id="login-password" required placeholder="••••••••" />
       </div>
-      <button type="submit">Sign In</button>
+      <button type="submit" class="btn-full" id="login-btn">Sign In</button>
     </form>
 
     <!-- REGISTER FORM -->
@@ -61,10 +64,20 @@
         <input type="text" id="reg-roll" placeholder="e.g., CS202601" />
       </div>
 
-      <!-- Parent-Specific Field -->
-      <div id="parent-fields" class="form-group hidden">
-        <label>Occupation</label>
-        <input type="text" id="reg-occupation" placeholder="e.g., Engineer" />
+      <!-- Parent-Specific Fields -->
+      <div id="parent-fields" class="hidden">
+        <div class="form-group">
+          <label>Occupation</label>
+          <input type="text" id="reg-occupation" placeholder="e.g., Engineer" />
+        </div>
+        <div class="form-group">
+          <label>Child's Roll Number (Optional, can link later)</label>
+          <input type="text" id="reg-child-roll" placeholder="e.g., IT2026001" />
+        </div>
+        <div class="form-group">
+          <label>Relationship</label>
+          <input type="text" id="reg-relationship" placeholder="e.g., Father / Mother / Guardian" value="Parent" />
+        </div>
       </div>
 
       <!-- Teacher-Specific Fields -->
@@ -79,12 +92,13 @@
         </div>
       </div>
 
-      <button type="submit">Create Account</button>
+      <button type="submit" class="btn-full" id="register-btn">Create Account</button>
     </form>
 
     <div id="status-msg" class="message hidden"></div>
   </div>
 
+  <script src="api.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
