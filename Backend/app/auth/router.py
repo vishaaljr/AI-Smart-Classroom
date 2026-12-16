@@ -1,287 +1,237 @@
-
-import os
-
-from fastapi import APIRouter, HTTPException
-from dotenv import load_dotenv
-from supabase import create_client, Client
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth.models import LoginRequest, RegisterRequest
+from app.core.dependencies import PROFILE_TABLES, get_current_user
 from app.core.supabase_client import (
-    supabase_auth,
     supabase_admin,
-    supabase_db
+    supabase_auth,
+    supabase_db,
 )
-
 
 router = APIRouter(prefix="/auth", tags=["user"])
 
 
-# --------------------------------------------------
-# 1. ENVIRONMENT CONFIGURATION
-# --------------------------------------------------
-
-load_dotenv(override=True)
-
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY")
-SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
-
-
-if not all([
-    SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY,
-    SUPABASE_SECRET_KEY
-]):
-    raise ValueError("Missing Supabase environment variables")
-
-# --------------------------------------------------
-# 3. ROLE TABLE MAPPING
-# --------------------------------------------------
-
-PROFILE_TABLES = {
-    "student": "students",
-    "teacher": "teachers",
-    "parent": "parents"
-}
-
-
-# --------------------------------------------------
-# 4. REGISTER USER
-# --------------------------------------------------
-
 @router.post("/api/register")
 def register_user(data: RegisterRequest):
-
-    # Validate role
     if data.role not in PROFILE_TABLES:
         raise HTTPException(
-            status_code=400,
-            detail="Invalid user role"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user role",
         )
 
-    # Validate student fields
-    if data.role == "student" and not data.roll_number:
+    if data.role == "student" and not (data.roll_number and data.roll_number.strip()):
         raise HTTPException(
-            status_code=400,
-            detail="Roll number is required for students"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Roll number is required for students",
         )
 
-    # Validate teacher fields
     if data.role == "teacher" and (
-        not data.employee_id or not data.department
+        not (data.employee_id and data.employee_id.strip())
+        or not (data.department and data.department.strip())
     ):
         raise HTTPException(
-            status_code=400,
-            detail="Employee ID and department are required for teachers"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Employee ID and department are required for teachers",
         )
+
+    linked_student_id = None
+    if data.role == "parent" and data.student_roll_number and data.student_roll_number.strip():
+        student_res = (
+            supabase_db.schema("public")
+            .table("students")
+            .select("student_id")
+            .eq("roll_number", data.student_roll_number.strip())
+            .maybe_single()
+            .execute()
+        )
+        if not student_res or not student_res.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Student with that roll number was not found",
+            )
+        linked_student_id = student_res.data["student_id"]
 
     user_id = None
 
     try:
-
-        # ------------------------------------------
-        # STEP 1: CREATE USER IN SUPABASE AUTH
-        # ------------------------------------------
-
-        auth_res = supabase_admin.auth.admin.create_user({
-            "email": data.email,
-            "password": data.password,
-            "email_confirm": True
-        })
-
+        auth_res = supabase_admin.auth.admin.create_user(
+            {
+                "email": data.email,
+                "password": data.password,
+                "email_confirm": True,
+            }
+        )
         user_id = auth_res.user.id
-
-        print("Auth user created:", user_id)
-
-
-        # ------------------------------------------
-        # STEP 2: INSERT INTO public.users
-        # ------------------------------------------
 
         user_record = {
             "user_id": user_id,
-            "full_name": data.full_name,
+            "full_name": data.full_name.strip(),
             "email": data.email,
-            "phone": data.phone,
-            "role": data.role
+            "phone": data.phone.strip(),
+            "role": data.role,
         }
-
-        supabase_db.schema("public").table("users").insert(
-            user_record
-        ).execute()
-
-        print("User record created")
-
-
-        # ------------------------------------------
-        # STEP 3: INSERT ROLE-SPECIFIC PROFILE
-        # ------------------------------------------
+        supabase_db.schema("public").table("users").insert(user_record).execute()
 
         profile_table = PROFILE_TABLES[data.role]
-
-        profile_record = {
-            "user_id": user_id
-        }
+        profile_record = {"user_id": user_id}
 
         if data.role == "student":
-
-            profile_record["roll_number"] = data.roll_number
-
+            profile_record["roll_number"] = data.roll_number.strip()
         elif data.role == "parent":
-
-            profile_record["occupation"] = data.occupation
-
+            profile_record["occupation"] = data.occupation.strip() if data.occupation else None
         elif data.role == "teacher":
+            profile_record["employee_id"] = data.employee_id.strip()
+            profile_record["department"] = data.department.strip()
 
-            profile_record["employee_id"] = data.employee_id
-            profile_record["department"] = data.department
+        profile_res = (
+            supabase_db.schema("public")
+            .table(profile_table)
+            .insert(profile_record)
+            .execute()
+        )
 
-
-        supabase_db.schema("public").table(
-            profile_table
-        ).insert(profile_record).execute()
-
-        print("Profile created:", profile_table)
-
-
-        # ------------------------------------------
-        # STEP 4: SUCCESS RESPONSE
-        # ------------------------------------------
+        if data.role == "parent" and linked_student_id and profile_res.data:
+            parent_id = profile_res.data[0]["parent_id"]
+            supabase_db.schema("public").table("student_parents").insert(
+                {
+                    "student_id": linked_student_id,
+                    "parent_id": parent_id,
+                    "relationship": (data.relationship or "Parent").strip() or "Parent",
+                }
+            ).execute()
 
         return {
             "message": "Registration successful",
             "user_id": user_id,
-            "role": data.role
+            "role": data.role,
         }
-
-
-    except Exception as e:
-
-        print("REGISTRATION ERROR:", repr(e))
-
-        # ------------------------------------------
-        # ROLLBACK AUTH USER IF REGISTRATION FAILS
-        # ------------------------------------------
-
-        if user_id:
-
-            try:
-                supabase_admin.auth.admin.delete_user(user_id)
-                print("Auth user rollback successful")
-
-            except Exception as rollback_error:
-                print("ROLLBACK ERROR:", repr(rollback_error))
-
-
-        raise HTTPException(
-            status_code=500,
-            detail="Registration failed. Please try again."
-        )
-
-
-# --------------------------------------------------
-# 5. LOGIN USER
-# --------------------------------------------------
-
-@router.post("/api/login")
-def login_user(data: LoginRequest):
-
-    try:
-
-        # ------------------------------------------
-        # STEP 1: AUTHENTICATE USER
-        # ------------------------------------------
-
-        auth_res = supabase_auth.auth.sign_in_with_password({
-            "email": data.email,
-            "password": data.password
-        })
-
-        user_id = auth_res.user.id
-
-        access_token = auth_res.session.access_token
-
-        print("Authenticated user:", user_id)
-
-
-        # ------------------------------------------
-        # STEP 2: FETCH BASIC USER INFORMATION
-        # ------------------------------------------
-
-        user_record = (
-            supabase_db
-            .schema("public")
-            .table("users")
-            .select("*")
-            .eq("user_id", user_id)
-            .single()
-            .execute()
-        )
-
-        user_data = user_record.data
-
-        print("User data:", user_data)
-
-
-        # ------------------------------------------
-        # STEP 3: GET USER ROLE
-        # ------------------------------------------
-
-        role = user_data["role"]
-
-        profile_table = PROFILE_TABLES.get(role)
-
-        if not profile_table:
-            raise HTTPException(
-                status_code=403,
-                detail="Invalid user role"
-            )
-
-
-        # ------------------------------------------
-        # STEP 4: FETCH ROLE-SPECIFIC PROFILE
-        # ------------------------------------------
-
-        profile_record = (
-            supabase_db
-            .schema("public")
-            .table(profile_table)
-            .select("*")
-            .eq("user_id", user_id)
-            .single()
-            .execute()
-        )
-
-        profile_data = profile_record.data
-
-        print("Profile data:", profile_data)
-
-
-        # ------------------------------------------
-        # STEP 5: RETURN LOGIN RESPONSE
-        # ------------------------------------------
-
-        return {
-            "message": "Login successful",
-
-            "access_token": access_token,
-
-            "token_type": "bearer",
-
-            "user": user_data,
-
-            "profile": profile_data
-        }
-
 
     except HTTPException:
         raise
 
     except Exception as e:
+        print("REGISTRATION ERROR:", repr(e))
 
-        print("LOGIN ERROR:", repr(e))
+        if user_id:
+            try:
+                supabase_admin.auth.admin.delete_user(user_id)
+            except Exception as rollback_error:
+                print("ROLLBACK ERROR:", repr(rollback_error))
+
+        err_msg = str(e).lower()
+        if "already" in err_msg or "duplicate" in err_msg or "23505" in err_msg:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email, roll number, or employee ID already exists.",
+            )
 
         raise HTTPException(
-            status_code=401,
-            detail="Login failed. Check your credentials or account configuration."
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Registration failed. Please try again.",
         )
+
+
+@router.post("/api/login")
+def login_user(data: LoginRequest):
+    try:
+        auth_res = supabase_auth.auth.sign_in_with_password(
+            {
+                "email": data.email,
+                "password": data.password,
+            }
+        )
+
+        user_id = str(auth_res.user.id)
+        access_token = auth_res.session.access_token
+
+        user_record = (
+            supabase_db.schema("public")
+            .table("users")
+            .select("*")
+            .eq("user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        user_data = user_record.data if user_record else None
+        if not user_data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User profile record not found",
+            )
+
+        role = user_data["role"]
+        profile_table = PROFILE_TABLES.get(role)
+        if not profile_table:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid user role",
+            )
+
+        profile_record = (
+            supabase_db.schema("public")
+            .table(profile_table)
+            .select("*")
+            .eq("user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        profile_data = profile_record.data if profile_record else None
+        if not profile_data:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Role profile not configured",
+            )
+
+        return {
+            "message": "Login successful",
+            "access_token": access_token,
+            "token_type": "bearer",
+            "user": user_data,
+            "profile": profile_data,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        print("LOGIN ERROR:", repr(e))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Login failed. Check your credentials or account configuration.",
+        )
+
+
+@router.get("/api/me")
+def get_me(current_user: dict = Depends(get_current_user)):
+    """Return the authenticated user's record, role profile, and linked children (if parent)."""
+    user = current_user["user"]
+    profile = current_user["profile"]
+    response = {
+        "user": user,
+        "profile": profile,
+    }
+
+    if user.get("role") == "parent":
+        links = (
+            supabase_db.table("student_parents")
+            .select("relationship, students(student_id, roll_number, users(user_id, full_name, email, phone))")
+            .eq("parent_id", profile["parent_id"])
+            .execute()
+        )
+        children = []
+        for row in links.data or []:
+            student = row.get("students") or {}
+            student_user = student.get("users") or {}
+            if student.get("student_id"):
+                children.append(
+                    {
+                        "student_id": student["student_id"],
+                        "roll_number": student.get("roll_number"),
+                        "relationship": row.get("relationship"),
+                        "full_name": student_user.get("full_name"),
+                        "email": student_user.get("email"),
+                    }
+                )
+        response["children"] = children
+
+    return response

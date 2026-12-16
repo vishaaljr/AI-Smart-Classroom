@@ -1,31 +1,17 @@
 from uuid import UUID
-from app.core.supabase_client import get_supabase_db 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
 from supabase import Client
-from app.enrollments.models import EnrollmentCreate, EnrollmentResponse
-from app.core.dependencies import get_current_user
-from app.core.supabase_client import supabase_db
+
+from app.core.dependencies import require_student_id
+from app.core.supabase_client import get_supabase_db
 from app.enrollments.enrollment_services import (
     enroll_student,
     list_student_enrollments,
     unenroll_student,
 )
+from app.enrollments.models import EnrollmentCreate, EnrollmentResponse
 
 router = APIRouter(prefix="/api/enrollments", tags=["Enrollments"])
-
-
-def require_student_id(current_user: dict = Depends(get_current_user)) -> str:
-    user = current_user.get("user") or {}
-    profile = current_user.get("profile") or {}
-    student_id = profile.get("student_id") or current_user.get("student_id")
-
-    if user.get("role") != "student" or not student_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Student access required",
-        )
-    return str(student_id)
 
 
 @router.post(

@@ -30,7 +30,7 @@ def get_classes_by_teacher(supabase, teacher_id: str) -> list[dict[str, Any]]:
 
 def get_classes_by_student(supabase, student_id: str) -> list[dict]:
     response = (
-        supabase.table("class_enrollments")
+        supabase.table("enrollments")
         .select("classes(*)")
         .eq("student_id", student_id)
         .execute()
@@ -74,3 +74,68 @@ def delete_class_by_id(supabase, class_id: str, teacher_id: str) -> bool:
         .execute()
     )
     return bool(response.data)
+
+
+def get_enrolled_students(supabase, class_id: str) -> list[dict[str, Any]]:
+    response = (
+        supabase.table("enrollments")
+        .select(
+            "enrollment_id, enrolled_at, "
+            "students(student_id, roll_number, users(user_id, full_name, email, phone))"
+        )
+        .eq("class_id", class_id)
+        .execute()
+    )
+    students = []
+    for row in response.data or []:
+        student = row.get("students") or {}
+        user = student.get("users") or {}
+        if student.get("student_id"):
+            students.append(
+                {
+                    "enrollment_id": row["enrollment_id"],
+                    "enrolled_at": row.get("enrolled_at"),
+                    "student_id": student["student_id"],
+                    "roll_number": student.get("roll_number"),
+                    "user_id": user.get("user_id"),
+                    "full_name": user.get("full_name"),
+                    "email": user.get("email"),
+                    "phone": user.get("phone"),
+                }
+            )
+    return students
+
+
+def get_available_classes_for_student(supabase, student_id: str) -> list[dict[str, Any]]:
+    all_classes_res = (
+        supabase.table("classes")
+        .select("*, teachers(teacher_id, department, users(full_name))")
+        .order("created_at", desc=True)
+        .execute()
+    )
+    enrolled_res = (
+        supabase.table("enrollments")
+        .select("class_id")
+        .eq("student_id", student_id)
+        .execute()
+    )
+    enrolled_ids = {str(r["class_id"]) for r in (enrolled_res.data or [])}
+
+    results = []
+    for c in all_classes_res.data or []:
+        teacher = c.get("teachers") or {}
+        teacher_user = teacher.get("users") or {}
+        results.append(
+            {
+                "class_id": c["class_id"],
+                "class_name": c["class_name"],
+                "section": c["section"],
+                "academic_year": c["academic_year"],
+                "teacher_id": c["teacher_id"],
+                "created_at": c["created_at"],
+                "teacher_name": teacher_user.get("full_name"),
+                "department": teacher.get("department"),
+                "is_enrolled": str(c["class_id"]) in enrolled_ids,
+            }
+        )
+    return results

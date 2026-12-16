@@ -12,6 +12,9 @@ class RegisterRequest(BaseModel):
     occupation: Optional[str] = None
     employee_id: Optional[str] = None
     department: Optional[str] = None
+    # Optional parent-student link during parent registration
+    student_roll_number: Optional[str] = None
+    relationship: Optional[str] = "Parent"
 
 
 class LoginRequest(BaseModel):

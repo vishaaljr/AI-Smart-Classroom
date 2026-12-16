@@ -2,35 +2,20 @@ from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from supabase import Client
-from app.core.dependencies import get_current_user
-from app.core.supabase_client import supabase_db
+from app.core.dependencies import get_current_user, require_teacher_id
+from app.core.supabase_client import get_supabase_db
 from app.lectures.schemas import LectureCreate, LectureOut, LectureResponse, LectureUpdate
 from app.lectures.lecture_service import (
     create_and_process_lecture,
     delete_lecture,
     get_lecture,
+    get_lecture_for_student,
     list_class_lectures,
+    list_student_lectures,
     update_lecture,
 )
 
 router = APIRouter(prefix="/api/lectures", tags=["Lectures"])
-
-
-def get_supabase() -> Client:
-    return supabase_db
-
-
-def require_teacher_id(current_user: dict = Depends(get_current_user)) -> str:
-    user = current_user.get("user") or {}
-    profile = current_user.get("profile") or {}
-    teacher_id = profile.get("teacher_id") or current_user.get("teacher_id")
-
-    if user.get("role") != "teacher" or not teacher_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Teacher access required",
-        )
-    return str(teacher_id)
 
 
 @router.post(
@@ -41,7 +26,7 @@ def require_teacher_id(current_user: dict = Depends(get_current_user)) -> str:
 def create_lecture(
     payload: LectureCreate,
     teacher_id: str = Depends(require_teacher_id),
-    supabase: Client = Depends(get_supabase),
+    supabase: Client = Depends(get_supabase_db),
 ):
     return create_and_process_lecture(
         supabase=supabase,
@@ -57,14 +42,24 @@ def create_lecture(
 )
 def list_lectures_route(
     class_id: Optional[UUID] = Query(default=None),
-    teacher_id: str = Depends(require_teacher_id),
-    supabase: Client = Depends(get_supabase),
+    current_user: dict = Depends(get_current_user),
+    supabase: Client = Depends(get_supabase_db),
 ):
-    return list_class_lectures(
-        supabase=supabase,
-        teacher_id=teacher_id,
-        class_id=class_id,
-    )
+    role = current_user["user"]["role"]
+    profile = current_user["profile"]
+    if role == "teacher":
+        return list_class_lectures(
+            supabase=supabase,
+            teacher_id=str(profile["teacher_id"]),
+            class_id=class_id,
+        )
+    if role == "student":
+        return list_student_lectures(
+            supabase=supabase,
+            student_id=str(profile["student_id"]),
+            class_id=class_id,
+        )
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
 
 @router.get(
@@ -73,14 +68,24 @@ def list_lectures_route(
 )
 def get_lecture_route(
     lecture_id: UUID,
-    teacher_id: str = Depends(require_teacher_id),
-    supabase: Client = Depends(get_supabase),
+    current_user: dict = Depends(get_current_user),
+    supabase: Client = Depends(get_supabase_db),
 ):
-    return get_lecture(
-        supabase=supabase,
-        lecture_id=lecture_id,
-        teacher_id=teacher_id,
-    )
+    role = current_user["user"]["role"]
+    profile = current_user["profile"]
+    if role == "teacher":
+        return get_lecture(
+            supabase=supabase,
+            lecture_id=lecture_id,
+            teacher_id=str(profile["teacher_id"]),
+        )
+    if role == "student":
+        return get_lecture_for_student(
+            supabase=supabase,
+            lecture_id=lecture_id,
+            student_id=str(profile["student_id"]),
+        )
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
 
 @router.patch(
@@ -91,7 +96,7 @@ def update_lecture_route(
     lecture_id: UUID,
     payload: LectureUpdate,
     teacher_id: str = Depends(require_teacher_id),
-    supabase: Client = Depends(get_supabase),
+    supabase: Client = Depends(get_supabase_db),
 ):
     return update_lecture(
         supabase=supabase,
@@ -108,7 +113,7 @@ def update_lecture_route(
 def delete_lecture_route(
     lecture_id: UUID,
     teacher_id: str = Depends(require_teacher_id),
-    supabase: Client = Depends(get_supabase),
+    supabase: Client = Depends(get_supabase_db),
 ):
     delete_lecture(
         supabase=supabase,

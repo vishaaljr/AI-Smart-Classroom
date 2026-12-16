@@ -1,6 +1,6 @@
 import os
 import json
-from typing import List
+from typing import List, Optional
 from dotenv import load_dotenv
 from groq import Groq
 from pydantic import BaseModel, ConfigDict
@@ -24,14 +24,20 @@ class Quiz(BaseModel):
     questions: List[MCQQuestion]
 
 
-def generate_mcq_quiz(topic: str, summary: str) -> Quiz:
+def generate_mcq_quiz(topic: str, summary: str, transcript: Optional[str] = None) -> Quiz:
+    transcript_section = ""
+    if transcript and transcript.strip():
+        transcript_excerpt = transcript.strip()[:12000]
+        transcript_section = f"\n    Lecture Transcript:\n    {transcript_excerpt}\n"
+
     prompt = f"""
-    Generate a 5-question multiple-choice quiz based strictly on the following lecture topic and summary.
+    Generate a 5-question multiple-choice quiz based strictly on the following lecture details.
     Each question must have 4 distinct options, clearly identify the exact correct answer from the options, 
     and provide a brief explanation.
 
     Lecture Topic: {topic}
     Lecture Summary: {summary}
+    {transcript_section}
     """
 
     response = client.chat.completions.create(
